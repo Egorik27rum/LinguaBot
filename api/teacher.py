@@ -8,8 +8,11 @@ from __future__ import annotations
 from aiohttp import web
 
 from api.common import flow_handler, read_json, require_admin
-from services.tasks import create_task, get_active_task, get_task, list_tasks, set_active_task
+from services.tasks import (
+    create_task, get_active_task, get_task, list_tasks, set_active_task, set_public_description,
+)
 from services.task_rules import (
+    CONTENT_MAX,
     content_error,
     normalize_content,
     normalize_title,
@@ -49,7 +52,11 @@ async def tasks_list_view(request: web.Request) -> web.Response:
     active = await get_active_task()
     return web.json_response({
         'active_id': active.id if active else None,
-        'items': [{'id': t.id, 'title': t.title, 'content': t.content} for t in tasks],
+        'items': [
+            {'id': t.id, 'title': t.title, 'content': t.content,
+             'public_description': t.public_description}
+            for t in tasks
+        ],
     })
 
 
@@ -61,12 +68,42 @@ async def tasks_create_view(request: web.Request) -> web.Response:
     raw_content = body.get('content')
     title = normalize_title(raw_title if isinstance(raw_title, str) else '')
     content = normalize_content(raw_content if isinstance(raw_content, str) else '')
-    for error in (title_error(title), content_error(content)):
+    # Старые клиенты присылают только content. Это поле остаётся закрытым.
+    description = None
+    if 'public_description' in body:
+        description = read_public_description(body)
+        if raw_content is not None and not isinstance(raw_content, str):
+            raise FlowError('Закрытый сценарий должен быть строкой.')
+        if len(content) > CONTENT_MAX:
+            raise FlowError(f'Закрытый сценарий должен быть не длиннее {CONTENT_MAX} символов.')
+    else:
+        error = content_error(content)
         if error:
             raise FlowError(error)
-    task = await create_task(title, content)
+    if error := title_error(title):
+        raise FlowError(error)
+    task = await create_task(title, content, description)
     await set_active_task(task.id)  # как в боте: новое задание сразу становится активным
     return web.json_response({'id': task.id})
+
+
+def read_public_description(body: dict) -> str:
+    raw = body.get('public_description')
+    if not isinstance(raw, str):
+        raise FlowError('Публичное условие должно быть строкой.')
+    description = normalize_content(raw)
+    if error := content_error(description):
+        raise FlowError(error)
+    return description
+
+
+@flow_handler
+async def task_description_view(request: web.Request) -> web.Response:
+    require_admin(request)
+    description = read_public_description(await read_json(request))
+    if not await set_public_description(int(request.match_info['task_id']), description):
+        raise FlowError('Задание не найдено.', status=404)
+    return web.json_response({'ok': True})
 
 
 @flow_handler
@@ -90,3 +127,4 @@ def setup(router: web.UrlDispatcher) -> None:
     router.add_get('/api/teacher/tasks', tasks_list_view)
     router.add_post('/api/teacher/tasks', tasks_create_view)
     router.add_post('/api/teacher/tasks/active', tasks_active_view)
+    router.add_post(r'/api/teacher/tasks/{task_id:\d+}/description', task_description_view)

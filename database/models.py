@@ -33,8 +33,18 @@ class Task(Base):
     __tablename__ = 'tasks'
     id = Column(Integer, primary_key=True)
     title = Column(String, nullable=False)
-    content = Column(String, nullable=False)
+    content = Column(String, nullable=False)  # Закрытый сценарий, включая старые задания
+    public_description = Column(String, nullable=True)
     created_at = Column(DateTime, default=utcnow)
+
+    @property
+    def model_text(self) -> str:
+        parts = []
+        if self.public_description:
+            parts.append(f'Условие для ученика:\n{self.public_description}')
+        if self.content:
+            parts.append(f'Закрытый сценарий и ключ ответов:\n{self.content}')
+        return '\n\n'.join(parts)
 
 
 class Goal(Base):

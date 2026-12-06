@@ -67,7 +67,7 @@ INSTRUCTION = (
     'Инструкция\n\n'
     '1. Вопросы: пишите вопросы по английскому текстом или голосовым. '
     'Бот ответит и поможет разобраться с ошибками.\n'
-    '2. Задание: нажмите «Текущее задание», чтобы увидеть условие и требования.\n'
+    '2. Задание: нажмите «Текущее задание», чтобы увидеть условие.\n'
     '3. Ответ: нажмите «Ответить на задание» или отправьте /answer. Пишите ответы текстом или голосом. '
     'Нейросеть отвечает и задаёт уточняющие вопросы.\n'
     '4. Завершение: диалог закончится, когда исчерпан лимит ответов нейросети. '
@@ -113,21 +113,15 @@ def back_kb() -> InlineKeyboardMarkup:
 
 
 def overview_text(brief: TeacherBrief) -> str:
-    '''Требования преподавателя и текущее задание.'''
-    requirements = (
-        f'Требования преподавателя:\n{brief.context}'
-        if brief.context else 'Преподаватель пока не задал требования.'
-    )
-    if brief.task_content:
-        task = f'Текущее задание «{brief.task_title or "Задание"}»:\n{brief.task_content}'
-    else:
-        task = 'Активного задания пока нет.'
-    return cut_text(f'{requirements}\n\n{task}')
+    '''Публичное условие текущего задания.'''
+    if brief.task_id is None:
+        return 'Активного задания пока нет.'
+    description = brief.task_public_description or 'Условие пока не опубликовано.'
+    return cut_text(f'Текущее задание «{brief.task_title or "Задание"}»:\n{description}')
 
 
 def role_text(brief: TeacherBrief) -> str:
-    ai = brief.ai
-    return cut_text(f'Сейчас ассистент работает в роли «{ai.role_name}».\n\n{ai.role_text}')
+    return f'Сейчас ассистент работает в роли «{brief.ai.role_name}».'
 
 
 async def safe_answer(cb: CallbackQuery, text: str | None = None) -> None:
@@ -364,7 +358,7 @@ async def conclude(reply: Message, bot: Bot, student: Student, session_id: int) 
     messages = await load_dialog_messages(session.id)
     result = await grade_text(
         brief,
-        task.content if task else '',
+        task.model_text if task else '',
         messages,
         goal.text if goal else None,
         session.goal_mode if goal else None,

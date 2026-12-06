@@ -11,6 +11,7 @@ engine = create_async_engine(
 async_session = async_sessionmaker(engine, expire_on_commit=False)
 
 MIGRATIONS = (
+    ('tasks', 'public_description', 'TEXT'),
     ('chat_messages', 'session_id', 'INTEGER REFERENCES dialog_sessions(id)'),
     ('attempts', 'session_id', 'INTEGER REFERENCES dialog_sessions(id)'),
     ('dialog_sessions', 'report', 'TEXT'),

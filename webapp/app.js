@@ -28,7 +28,7 @@
     'Инструкция',
     '',
     '1. Вопросы: пишите вопросы по английскому в чат. Нейросеть ответит и поможет разобраться с ошибками.',
-    '2. Задание: откройте «Текущее задание», чтобы увидеть условие и требования.',
+    '2. Задание: откройте «Текущее задание», чтобы увидеть условие.',
     '3. Ответ: нажмите «Ответить на задание». Нейросеть отвечает и задаёт уточняющие вопросы.',
     '4. Завершение: диалог закончится, когда исчерпан лимит ответов нейросети. ' +
       'Досрочно — кнопка «Завершить диалог». Затем выставляется оценка по шкале 1–5.',
@@ -199,20 +199,17 @@
 
   function taskHtml() {
     var s = ui.state;
-    var requirements = s.context
-      ? '<h3>Требования преподавателя</h3><div class="pre">' + esc(s.context) + '</div>'
-      : '<p class="muted">Преподаватель пока не задал требования.</p>';
     var task = s.task
-      ? '<h3>' + esc(s.task.title) + '</h3><div class="pre">' + esc(s.task.content) + '</div>'
+      ? '<h3>' + esc(s.task.title) + '</h3><div class="pre">' +
+        esc(s.task.public_description || 'Условие пока не опубликовано.') + '</div>'
       : '<p class="muted">Активного задания пока нет.</p>';
-    return '<section class="card">' + requirements + task + '</section>' + backBtn();
+    return '<section class="card">' + task + '</section>' + backBtn();
   }
 
   function roleHtml() {
     var role = ui.state.role;
     return '<section class="card">' +
       '<p>Сейчас ассистент работает в роли «' + esc(role.name) + '».</p>' +
-      '<div class="pre">' + esc(role.text) + '</div>' +
       '</section>' + backBtn();
   }
 

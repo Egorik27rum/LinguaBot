@@ -39,9 +39,19 @@ async def set_active_task(task_id: int | None) -> None:
     await set_setting(ACTIVE_TASK_KEY, str(task_id or 0))
 
 
-async def create_task(title: str, content: str) -> Task:
+async def create_task(title: str, content: str, public_description: str | None = None) -> Task:
     async with async_session() as session:
-        task = Task(title=title, content=content)
+        task = Task(title=title, content=content, public_description=public_description)
         session.add(task)
         await session.commit()
         return task
+
+
+async def set_public_description(task_id: int, description: str) -> bool:
+    async with async_session() as session:
+        task = await session.get(Task, task_id)
+        if task is None:
+            return False
+        task.public_description = description
+        await session.commit()
+        return True

@@ -106,15 +106,14 @@ async def get_state(tg_id: int) -> dict:
         task = {
             'id': brief.task_id,
             'title': brief.task_title or 'Задание',
-            'content': brief.task_content or '',
+            'public_description': brief.task_public_description or '',
         }
     return {
         'registered': student is not None,
         'full_name': student.full_name if student else None,
         'ready': bool(brief.api_key),
-        'context': brief.context,
         'task': task,
-        'role': {'name': brief.ai.role_name, 'text': brief.ai.role_text},
+        'role': {'name': brief.ai.role_name},
         'goal': {'text': goal.text, 'mode': GOAL_MODES[mode].title} if goal else None,
         'reply_limit': await load_reply_limit(),
         'dialog': _serialize_dialog(dialog) if dialog else None,
@@ -258,7 +257,7 @@ async def conclude(bot: Bot, student: Student, session_id: int) -> str | None:
     messages = await load_dialog_messages(session.id)
     result = await grade_text(
         brief,
-        task.content if task else '',
+        task.model_text if task else '',
         messages,
         goal.text if goal else None,
         session.goal_mode if goal else None,

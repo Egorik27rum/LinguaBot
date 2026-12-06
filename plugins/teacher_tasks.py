@@ -32,7 +32,8 @@ LIST_LIMIT = 10
 
 class TaskStates(StatesGroup):
     title = State()
-    content = State()
+    description = State()
+    scenario = State()
 
 
 def is_admin(user_id: int) -> bool:
@@ -141,23 +142,42 @@ async def title_input(message: Message, state: FSMContext) -> None:
         await show(message.bot, message.chat.id, [error], cancel_kb())
         return
     await state.update_data(title=title)
-    await state.set_state(TaskStates.content)
+    await state.set_state(TaskStates.description)
     await show(message.bot, message.chat.id,
-               [f'Название: «{title}»\n\nТеперь отправьте условие задания (до {CONTENT_MAX} символов).'],
+               [f'Название: «{title}»\n\nОтправьте публичное условие для ученика (до {CONTENT_MAX} символов).'],
                cancel_kb())
 
 
-async def content_input(message: Message, state: FSMContext) -> None:
-    content = normalize_content(message.text)
+async def description_input(message: Message, state: FSMContext) -> None:
+    description = normalize_content(message.text)
     await drop(message)
-    error = content_error(content)
-    if error:
+    if error := content_error(description):
         await show(message.bot, message.chat.id, [error], cancel_kb())
         return
+    await state.update_data(description=description)
+    await state.set_state(TaskStates.scenario)
+    await show(
+        message.bot, message.chat.id,
+        [f'Отправьте закрытый сценарий и ключ ответов (до {CONTENT_MAX} символов). '
+         'Если они не нужны, отправьте один дефис (-).'],
+        cancel_kb(),
+    )
+
+
+async def scenario_input(message: Message, state: FSMContext) -> None:
+    content = normalize_content(message.text)
+    await drop(message)
+    if not 1 <= len(content) <= CONTENT_MAX:
+        await show(
+            message.bot, message.chat.id,
+            [f'Отправьте сценарий до {CONTENT_MAX} символов или один дефис (-).'],
+            cancel_kb(),
+        )
+        return
     data = await state.get_data()
-    await state.clear()
-    task = await create_task(data.get('title') or 'Задание', content)
+    task = await create_task(data['title'], '' if content == '-' else content, data['description'])
     await set_active_task(task.id)
+    await state.clear()
     await show_list(message.bot, message.chat.id,
                     notice=f'Задание №{task.id} создано и стало активным.')
 
@@ -178,4 +198,5 @@ def setup(router: Router) -> None:
     router.callback_query(F.data == 'tasks:cancel')(cancel)
 
     router.message(TaskStates.title, TeacherChatFilter())(title_input)
-    router.message(TaskStates.content, TeacherChatFilter())(content_input)
+    router.message(TaskStates.description, TeacherChatFilter())(description_input)
+    router.message(TaskStates.scenario, TeacherChatFilter())(scenario_input)

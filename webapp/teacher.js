@@ -328,13 +328,26 @@
 
   function tasksHtml() {
     var t = ui.data.tasks;
+    var editing = ui.confirm && ui.confirm.kind === 'task-description' ? ui.confirm.task : null;
     var form = ui.confirm && ui.confirm.kind === 'task-new'
       ? '<section class="card"><h3>Новое задание</h3>' +
-        '<input id="taskTitle" class="input" maxlength="100" placeholder="Название">' +
-        '<textarea id="taskContent" class="input" rows="6" maxlength="2000" placeholder="Условие задания"></textarea>' +
+        '<input id="taskTitle" class="input" maxlength="100" placeholder="Публичное название">' +
+        '<label for="taskDescription">Публичное условие</label>' +
+        '<textarea id="taskDescription" class="input" rows="4" maxlength="2000"></textarea>' +
+        '<label for="taskContent">Закрытый сценарий и ключ ответов (необязательно)</label>' +
+        '<textarea id="taskContent" class="input" rows="4" maxlength="2000"></textarea>' +
         '<div class="row">' + btn('Создать и сделать активным', 'task-save', { kind: 'primary' }) +
         btn('Отмена', 'cancel-confirm') + '</div></section>'
-      : '';
+      : editing
+        ? '<section class="card"><h3>' + esc(editing.title) + '</h3>' +
+          '<label for="taskDescription">Публичное условие</label>' +
+          '<textarea id="taskDescription" class="input" rows="4" maxlength="2000">' +
+          esc(editing.public_description || '') + '</textarea>' +
+          '<h3>Закрытый сценарий и ключ ответов</h3>' +
+          '<div class="pre">' + esc(editing.content || 'Не задан') + '</div>' +
+          '<div class="row">' + btn('Сохранить условие', 'task-description-save', { kind: 'primary' }) +
+          btn('Отмена', 'cancel-confirm') + '</div></section>'
+        : '';
     var offConfirm = ui.confirm && ui.confirm.kind === 'task-off'
       ? '<section class="card"><p>Снять активное задание? Ученики перестанут его видеть.</p>' +
         '<div class="row">' + btn('Да, снять', 'task-off-do', { kind: 'danger' }) +
@@ -342,7 +355,12 @@
       : '';
     var list = t.items.length
       ? t.items.map(function (task) {
-        return btn((task.id === t.active_id ? '✓ ' : '') + '№' + task.id + ' ' + task.title, 'task-set', { id: task.id });
+        return '<section class="card"><h3>' + (task.id === t.active_id ? '✓ ' : '') +
+          '№' + task.id + ' ' + esc(task.title) + '</h3>' +
+          (task.public_description ? '' : '<p class="muted">Условие пока не опубликовано.</p>') +
+          '<div class="row">' + btn('Открыть', 'task-description', { id: task.id }) +
+          btn('Сделать активным', 'task-set', { id: task.id, disabled: task.id === t.active_id }) +
+          '</div></section>';
       }).join('')
       : '<p class="muted">Заданий пока нет.</p>';
     return form + offConfirm +
@@ -350,7 +368,6 @@
       btn('Новое задание', 'task-new', { kind: 'primary' }) +
       btn('Снять активное', 'task-off', { kind: 'danger' }) +
       '</div>' +
-      '<p class="muted">Нажмите задание, чтобы сделать его активным.</p>' +
       '<div class="menu">' + list + '</div>' + backRow();
   }
 
@@ -596,17 +613,31 @@
 
   async function saveTask() {
     var titleBox = document.getElementById('taskTitle');
+    var descriptionBox = document.getElementById('taskDescription');
     var contentBox = document.getElementById('taskContent');
     await api('/api/teacher/tasks', {
       method: 'POST',
       body: {
         title: titleBox ? titleBox.value : '',
+        public_description: descriptionBox ? descriptionBox.value : '',
         content: contentBox ? contentBox.value : ''
       }
     });
     ui.confirm = null;
     ui.data.tasks = await api('/api/teacher/tasks');
     toast('Задание создано и стало активным');
+    render();
+  }
+
+  async function saveTaskDescription() {
+    var task = ui.confirm.task;
+    await api('/api/teacher/tasks/' + task.id + '/description', {
+      method: 'POST',
+      body: { public_description: document.getElementById('taskDescription').value }
+    });
+    ui.confirm = null;
+    ui.data.tasks = await api('/api/teacher/tasks');
+    toast('Условие сохранено');
     render();
   }
 
@@ -722,6 +753,11 @@
 
       case 'task-new': ui.confirm = { kind: 'task-new' }; return render();
       case 'task-save': return saveTask();
+      case 'task-description':
+        var task = ui.data.tasks.items.find(function (item) { return item.id === Number(ds.id); });
+        if (task) ui.confirm = { kind: 'task-description', task: task };
+        return render();
+      case 'task-description-save': return saveTaskDescription();
       case 'task-set': return setTask(Number(ds.id));
       case 'task-off': ui.confirm = { kind: 'task-off' }; return render();
       case 'task-off-do': return setTask(null);
